@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f82a2a">
+  <title>구구단게임</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app">
+    <header class="site-header">
+      <span class="brand-mark" aria-hidden="true">×</span>
+      <span class="brand-name">구구단게임</span>
+    </header>
+
+    <section class="screen active" id="start-screen" aria-labelledby="main-title">
+      <div class="hero">
+        <p class="eyebrow">FUN MATH TIME</p>
+        <h1 id="main-title">구구단게임</h1>
+        <p class="intro">원하는 단을 선택하고<br>재미있게 구구단을 풀어보세요!</p>
+      </div>
+      <div class="setup-card">
+        <h2>어떤 단을 연습할까요?</h2>
+        <p class="muted">연습하고 싶은 구구단을 선택해주세요.</p>
+        <div class="dan-grid" id="dan-grid" role="group" aria-label="구구단 선택">
+          <button class="dan-option" data-dan="2">2단</button>
+          <button class="dan-option" data-dan="3">3단</button>
+          <button class="dan-option" data-dan="4">4단</button>
+          <button class="dan-option" data-dan="5">5단</button>
+          <button class="dan-option" data-dan="6">6단</button>
+          <button class="dan-option" data-dan="7">7단</button>
+          <button class="dan-option" data-dan="8">8단</button>
+          <button class="dan-option" data-dan="9">9단</button>
+        </div>
+        <button class="primary-button" id="start-button" disabled>게임 시작하기 <span>→</span></button>
+      </div>
+      <p class="bottom-note">총 3문제에 도전해보세요!</p>
+    </section>
+
+    <section class="screen game-screen" id="game-screen" aria-labelledby="game-title" hidden>
+      <div class="game-top">
+        <button class="text-button" id="back-button">← 처음으로</button>
+        <span class="round-label">QUESTION <b id="question-number">1</b> / 3</span>
+      </div>
+      <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+      <div class="question-card">
+        <p class="eyebrow" id="selected-dan-label">2단 연습</p>
+        <h2 id="game-title">문제를 풀어보세요!</h2>
+        <div class="equation">
+          <span id="equation-left">2 × 1</span>
+          <span class="equals">=</span>
+          <span class="answer-mark">?</span>
+        </div>
+        <form id="answer-form">
+          <label class="sr-only" for="answer-input">정답 입력</label>
+          <input id="answer-input" type="number" inputmode="numeric" min="1" max="81" placeholder="정답 입력" autocomplete="off" required>
+          <button class="primary-button" type="submit">정답 확인 <span>→</span></button>
+        </form>
+        <p class="feedback" id="feedback" aria-live="polite"></p>
+      </div>
+      <p class="bottom-note">천천히 생각하고 정답을 입력해보세요.</p>
+    </section>
+
+    <section class="screen result-screen" id="result-screen" aria-labelledby="result-title" hidden>
+      <div class="result-icon" aria-hidden="true">★</div>
+      <p class="eyebrow">MISSION COMPLETE</p>
+      <h2 id="result-title">참 잘했어요!</h2>
+      <p class="result-subtitle" id="result-message">3문제 도전을 완료했어요.</p>
+      <div class="score-card">
+        <div class="score-item correct">
+          <span class="score-number" id="correct-count">0</span>
+          <span class="score-label">맞힌 문제</span>
+        </div>
+        <div class="score-divider"></div>
+        <div class="score-item incorrect">
+          <span class="score-number" id="incorrect-count">0</span>
+          <span class="score-label">틀린 문제</span>
+        </div>
+      </div>
+      <div class="review-card">
+        <h3>문제 결과</h3>
+        <ul id="review-list"></ul>
+      </div>
+      <button class="primary-button" id="retry-button">다시 도전하기 <span>↻</span></button>
+      <button class="secondary-button" id="home-button">단 선택으로 돌아가기</button>
+    </section>
+    <footer>GOOD JOB! <span>♥</span></footer>
+  </main>
+
+  <script>
+    const screens = {
+      start: document.getElementById('start-screen'),
+      game: document.getElementById('game-screen'),
+      result: document.getElementById('result-screen')
+    };
+
+    let selectedDan = null;
+    let questionIndex = 0;
+    let questions = [];
+    let results = [];
+    let locked = false;
+
+    const danButtons = [...document.querySelectorAll('.dan-option')];
+    const startButton = document.getElementById('start-button');
+    const answerForm = document.getElementById('answer-form');
+    const answerInput = document.getElementById('answer-input');
+    const feedback = document.getElementById('feedback');
+
+    function showScreen(name) {
+      Object.entries(screens).forEach(([key, screen]) => {
+        const active = key === name;
+        screen.hidden = !active;
+        screen.classList.toggle('active', active);
+      });
+    }
+
+    danButtons.forEach(button => {
+      button.addEventListener('click', () => {
+        selectedDan = Number(button.dataset.dan);
+        danButtons.forEach(item => item.classList.toggle('selected', item === button));
+        startButton.disabled = false;
+      });
+    });
+
+    function makeQuestions() {
+      // 서로 다른 곱셈식을 3개 뽑아 순서를 섞습니다.
+      const multipliers = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+      for (let i = multipliers.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [multipliers[i], multipliers[j]] = [multipliers[j], multipliers[i]];
+      }
+      return multipliers.slice(0, 3).map(multiplier => ({
+        multiplier,
+        answer: selectedDan * multiplier
+      }));
+    }
+
+    function startGame() {
+      questionIndex = 0;
+      results = [];
+      questions = makeQuestions();
+      document.getElementById('selected-dan-label').textContent = `${selectedDan}단 연습`;
+      showScreen('game');
+      renderQuestion();
+    }
+
+    function renderQuestion() {
+      locked = false;
+      const question = questions[questionIndex];
+      document.getElementById('question-number').textContent = questionIndex + 1;
+      document.getElementById('progress-fill').style.width = `${(questionIndex / 3) * 100}%`;
+      document.getElementById('equation-left').textContent = `${selectedDan} × ${question.multiplier}`;
+      answerInput.value = '';
+      answerInput.disabled = false;
+      answerForm.querySelector('button').disabled = false;
+      feedback.textContent = '';
+      feedback.className = 'feedback';
+      answerInput.focus();
+    }
+
+    answerForm.addEventListener('submit', event => {
+      event.preventDefault();
+      if (locked) return;
+      const raw = answerInput.value.trim();
+      if (raw === '') {
+        answerInput.focus();
+        return;
+      }
+
+      locked = true;
+      const userAnswer = Number(raw);
+      const question = questions[questionIndex];
+      const isCorrect = userAnswer === question.answer;
+      results.push({ ...question, userAnswer, isCorrect });
+
+      feedback.textContent = isCorrect
+        ? '정답이에요! 정말 잘했어요! 🎉'
+        : `아쉬워요! 정답은 ${question.answer}이에요.`;
+      feedback.classList.add(isCorrect ? 'is-correct' : 'is-wrong');
+      answerInput.disabled = true;
+      answerForm.querySelector('button').disabled = true;
+      document.getElementById('progress-fill').style.width = `${((questionIndex + 1) / 3) * 100}%`;
+
+      window.setTimeout(() => {
+        questionIndex++;
+        if (questionIndex < 3) renderQuestion();
+        else showResults();
+      }, 1050);
+    });
+
+    function showResults() {
+      const correct = results.filter(item => item.isCorrect).length;
+      const incorrect = results.length - correct;
+      document.getElementById('correct-count').textContent = correct;
+      document.getElementById('incorrect-count').textContent = incorrect;
+      document.getElementById('result-title').textContent =
+        correct === 3 ? '완벽해요!' : correct >= 1 ? '참 잘했어요!' : '다음엔 할 수 있어요!';
+      document.getElementById('result-message').textContent =
+        `${selectedDan}단 3문제 도전을 완료했어요.`;
+      const reviewList = document.getElementById('review-list');
+      reviewList.innerHTML = '';
+      results.forEach((item, index) => {
+        const li = document.createElement('li');
+        const expression = document.createElement('span');
+        const status = document.createElement('strong');
+        expression.textContent = `${index + 1}. ${selectedDan} × ${item.multiplier} = ${item.answer}`;
+        status.textContent = item.isCorrect ? '정답' : `내 답 ${item.userAnswer}`;
+        status.className = item.isCorrect ? 'review-correct' : 'review-wrong';
+        li.append(expression, status);
+        reviewList.appendChild(li);
+      });
+      showScreen('result');
+    }
+
+    startButton.addEventListener('click', startGame);
+    document.getElementById('retry-button').addEventListener('click', startGame);
+    document.getElementById('home-button').addEventListener('click', () => showScreen('start'));
+    document.getElementById('back-button').addEventListener('click', () => showScreen('start'));
+  </script>
+</body>
+</html>
